@@ -28,13 +28,14 @@ lumenplan-mygo/
 ├── justfile           # 任务入口（run / build / build-darwin-arm64 / gate 等）
 ├── .golangci.yml     # ohmygo 严格 lint 配置
 ├── .ohmygo/          # ohmygo 项目配置（审计豁免等）
+├── .github/workflows/ # GitHub Actions CI（gofmt/vet/lint/test/govulncheck）
 ├── LICENSE           # MIT 许可证
 └── README.md
 ```
 
 ## 环境要求
 
-- **Go 1.27.3 或更高版本**（MyGo 官方要求）
+- **Go 1.27.5 或更高版本**（`go.mod` 已锁定 `go 1.27.5`；该版本修复了 Go 1.27.3 标准库的 `net/http`、`encoding/json` 等漏洞）
 - macOS / Windows / Linux（使用系统自带 WebView，无需安装 Electron 或 cgo）
 
 ## 快速运行与构建
@@ -87,7 +88,11 @@ GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o dist/lumenplan-darw
 
 - `ohmygo audit`：100/100，0 errors / 0 warnings
 - `golangci-lint run ./...`：0 issues
-- `ohmygo gate`：audit / fmt / vet / lint / test / tidy 全部通过；`govulncheck` 因其版本无法解析 Go 1.27.3 标准库源码而失败（工具兼容性问题，非项目代码问题）
+- `govulncheck`：以 **binary 模式**扫描构建产物（`govulncheck -mode=binary dist/lumenplan-linux-amd64`），结果为 **No vulnerabilities found**；源码模式因 govulncheck 内部解析器尚不能处理 Go 1.27 标准库源码而加载失败，故 CI 也采用 binary 模式
+
+## CI
+
+GitHub Actions 工作流 `.github/workflows/ci.yml` 在 `main` push 与 PR 上运行：gofmt 检查、go vet、golangci-lint（`v2.16.0`，需 Go 1.27 构建）、`go test -race -shuffle=on ./...`，以及先构建 Linux 二进制再用 `govulncheck -mode=binary` 扫描产物。
 
 ## 许可证
 
