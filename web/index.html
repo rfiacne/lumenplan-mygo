@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LumenPlan 照度计算器 — 目标照度、灯具数量与布灯规划</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: #f4f6f9;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      accent-color: #2563eb;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -4px rgba(15, 23, 42, 0.04);
+    }
+    .input-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.625rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .input-box:focus-within,
+    .input-box:focus {
+      background: #ffffff;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      outline: none;
+    }
+    .std-row {
+      transition: background-color 0.12s ease;
+    }
+    .std-row:hover {
+      background-color: #eff6ff;
+    }
+    .std-row.active {
+      background-color: #dbeafe;
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim {
+      animation: fadeSlide 0.2s ease-out;
+    }
+    .floorplan-grid {
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="sun" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate" data-i18n="appTitle">LumenPlan</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 truncate hidden sm:block" data-i18n="appSubtitle">Room Illuminance, Fixture Count &amp; Layout Calculator</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="langToggle" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+          <i data-lucide="languages" class="w-3.5 h-3.5"></i>
+          <span id="langLabel">中文</span>
+        </button>
+        <button id="resetBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline" data-i18n="reset">Reset</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-6">
+    <!-- Mode Tabs + Quick Save Bar -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="inline-flex p-1 bg-slate-200/70 rounded-xl w-full sm:w-auto" role="tablist">
+        <button id="tabLumens" type="button" role="tab" aria-selected="true" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-white text-slate-900 shadow-sm transition">
+          <i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i>
+          <span data-i18n="modeLumens">Known Lumens</span>
+        </button>
+        <button id="tabWatts" type="button" role="tab" aria-selected="false" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 transition">
+          <i data-lucide="zap" class="w-4 h-4 text-blue-500"></i>
+          <span data-i18n="modeWatts">Known Wattage</span>
+        </button>
+        <button id="tabMixed" type="button" role="tab" aria-selected="false" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-900 transition">
+          <i data-lucide="layers" class="w-4 h-4 text-violet-500"></i>
+          <span data-i18n="modeMixed">混合灯具</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="roomNameInput" type="text" placeholder="Room name (e.g. Living Room)" class="input-box px-3 py-2 text-sm w-full sm:w-56" />
+        <button id="savePlanBtn" type="button" class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 active:scale-[0.98] transition shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span data-i18n="saveToPlan">Add to Plan</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+      <!-- Left: Inputs Column -->
+      <section class="lg:col-span-5 space-y-5">
+        <div class="card p-5 space-y-5">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700" data-i18n="inputsTitle">Inputs</h2>
+            </div>
+            <span class="text-xs font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full" id="modeBadge">已知灯具流明</span>
+          </div>
+
+          <!-- Target Illuminance -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="targetLux" class="text-sm font-semibold text-slate-700" data-i18n="targetLux">Target Illuminance (lx)</label>
+              <span class="text-xs font-medium text-slate-400">E</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="targetLux" type="number" min="10" max="2000" step="5" value="300" class="input-box w-28 px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+              <input id="targetLuxRange" type="range" min="50" max="750" step="25" value="300" class="flex-1" />
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-0.5">
+              <button type="button" data-lux="75" class="lux-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition">75 lx</button>
+              <button type="button" data-lux="100" class="lux-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition">100 lx</button>
+              <button type="button" data-lux="150" class="lux-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition">150 lx</button>
+              <button type="button" data-lux="300" class="lux-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition">300 lx</button>
+              <button type="button" data-lux="500" class="lux-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition">500 lx</button>
+            </div>
+          </div>
+
+          <!-- Room Area / Dimensions -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-sm font-semibold text-slate-700" data-i18n="roomArea">Room Area (m²)</label>
+              <div class="inline-flex rounded-md bg-slate-100 p-0.5 text-[11px] font-semibold">
+                <button id="areaModeDirect" type="button" class="px-2 py-0.5 rounded text-slate-600 hover:text-slate-900 transition" data-i18n="direct">Area</button>
+                <button id="areaModeDims" type="button" class="px-2 py-0.5 rounded bg-white text-slate-900 shadow-sm transition" data-i18n="lxw">L × W</button>
+              </div>
+            </div>
+
+            <div id="directAreaWrap" class="hidden">
+              <div class="flex items-center gap-2">
+                <input id="roomArea" type="number" min="1" max="10000" step="0.5" value="36" class="input-box w-32 px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+                <span class="text-sm text-slate-500">m²</span>
+              </div>
+            </div>
+
+            <div id="dimsAreaWrap" class="grid grid-cols-11 gap-2 items-end">
+              <div class="col-span-4">
+                <label for="roomLength" class="block text-[11px] text-slate-500 mb-1" data-i18n="length">Length (m)</label>
+                <input id="roomLength" type="number" min="1" max="100" step="0.5" value="6" class="input-box w-full px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+              </div>
+              <div class="col-span-1 text-center text-slate-400 pb-2 text-sm font-semibold">×</div>
+              <div class="col-span-4">
+                <label for="roomWidth" class="block text-[11px] text-slate-500 mb-1" data-i18n="width">Width (m)</label>
+                <input id="roomWidth" type="number" min="1" max="100" step="0.5" value="6" class="input-box w-full px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+              </div>
+              <div class="col-span-2 text-right pb-2">
+                <span id="computedAreaTag" class="text-xs font-bold text-slate-700 tabular-nums">36 m²</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Utilization Factor & Maintenance Factor -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label for="ufInput" class="text-sm font-semibold text-slate-700" data-i18n="uf">Utilization Factor</label>
+                <span class="text-xs text-slate-400">UF</span>
+              </div>
+              <input id="ufInput" type="number" min="0.1" max="1.2" step="0.05" value="0.8" class="input-box w-full px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+              <div class="flex gap-1">
+                <button type="button" data-uf="0.8" class="uf-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 transition" data-i18n="whiteWall">White 0.8</button>
+                <button type="button" data-uf="0.65" class="uf-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 transition" data-i18n="midWall">Mid 0.65</button>
+                <button type="button" data-uf="0.5" class="uf-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 transition" data-i18n="darkWall">Dark 0.5</button>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label for="mfInput" class="text-sm font-semibold text-slate-700" data-i18n="mf">Maintenance Factor</label>
+                <span class="text-xs text-slate-400">MF</span>
+              </div>
+              <input id="mfInput" type="number" min="0.1" max="1.0" step="0.05" value="0.8" class="input-box w-full px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+              <div class="flex gap-1">
+                <button type="button" data-mf="0.8" class="mf-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 transition" data-i18n="mfClean">Clean 0.8</button>
+                <button type="button" data-mf="0.7" class="mf-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 transition" data-i18n="mfNormal">Std 0.7</button>
+                <button type="button" data-mf="0.6" class="mf-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 hover:border-blue-300 transition" data-i18n="mfDusty">Dusty 0.6</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mode-Specific Inputs -->
+          <div id="lumensInputs" class="pt-3 border-t border-slate-100 space-y-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label for="fixtureLumens" class="text-sm font-semibold text-slate-700" data-i18n="fixtureLumens">Single Fixture Output (lm)</label>
+                <span class="text-xs text-slate-400">Φ₀</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="fixtureLumens" type="number" min="50" max="50000" step="100" value="2500" class="input-box w-32 px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+                <input id="fixtureLumensRange" type="range" min="300" max="10000" step="100" value="2500" class="flex-1" />
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-lm="800" class="lm-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-amber-50 hover:border-amber-300 transition">800 lm</button>
+                <button type="button" data-lm="1200" class="lm-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-amber-50 hover:border-amber-300 transition">1200 lm</button>
+                <button type="button" data-lm="2500" class="lm-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-amber-50 hover:border-amber-300 transition">2500 lm</button>
+                <button type="button" data-lm="4000" class="lm-chip px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-amber-50 hover:border-amber-300 transition">4000 lm</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between text-xs text-slate-500 pt-1">
+              <label for="assumedEfficacy" data-i18n="assumedEfficacy">Assumed Efficacy for Power Est. (lm/W)</label>
+              <input id="assumedEfficacy" type="number" min="10" max="250" step="5" value="120" class="input-box w-20 px-2 py-1 text-xs font-semibold tabular-nums text-right" />
+            </div>
+          </div>
+
+          <div id="wattsInputs" class="hidden pt-3 border-t border-slate-100 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <label for="efficacyInput" class="text-sm font-semibold text-slate-700" data-i18n="efficacy">Efficacy (lm/W)</label>
+                  <span class="text-xs text-slate-400">η</span>
+                </div>
+                <input id="efficacyInput" type="number" min="10" max="260" step="5" value="120" class="input-box w-full px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+                <div class="flex gap-1">
+                  <button type="button" data-eff="90" class="eff-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 transition">90</button>
+                  <button type="button" data-eff="120" class="eff-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 transition">120</button>
+                  <button type="button" data-eff="150" class="eff-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 transition">150</button>
+                  <button type="button" data-eff="180" class="eff-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 transition">180</button>
+                </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <label for="fixtureWatts" class="text-sm font-semibold text-slate-700" data-i18n="fixtureWatts">Fixture Wattage (W)</label>
+                  <span class="text-xs text-slate-400">P</span>
+                </div>
+                <input id="fixtureWatts" type="number" min="1" max="1000" step="1" value="40" class="input-box w-full px-3 py-2 text-sm font-semibold tabular-nums text-right" />
+                <div class="flex gap-1">
+                  <button type="button" data-w="10" class="w-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 transition">10W</button>
+                  <button type="button" data-w="18" class="w-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 transition">18W</button>
+                  <button type="button" data-w="24" class="w-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 transition">24W</button>
+                  <button type="button" data-w="40" class="w-chip flex-1 py-1 text-[10px] font-medium rounded border border-slate-200 text-slate-600 hover:bg-blue-50 transition">40W</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="mixedInputs" class="hidden pt-3 border-t border-slate-100 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-sm font-semibold text-slate-700" data-i18n="mixedTitle">空间灯具组合</div>
+                <div class="text-[11px] text-slate-500" data-i18n="mixedSub">支持同一空间添加多组不同瓦数/光效的灯具</div>
+              </div>
+              <button id="addMixedGroupBtn" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold hover:bg-violet-700 transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span data-i18n="addGroup">添加灯组</span>
+              </button>
+            </div>
+
+            <div id="mixedGroupsList" class="space-y-2.5"></div>
+
+            <div class="flex flex-wrap items-center gap-1.5 pt-1">
+              <span class="text-[10px] font-semibold text-slate-400 mr-0.5" data-i18n="quickAdd">快捷添加：</span>
+              <button type="button" data-preset-name="主灯" data-preset-w="40" data-preset-eff="120" data-preset-qty="1" class="mixed-preset-btn px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-700 transition">主灯 40W</button>
+              <button type="button" data-preset-name="筒灯" data-preset-w="10" data-preset-eff="100" data-preset-qty="4" class="mixed-preset-btn px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-700 transition">筒灯 10W×4</button>
+              <button type="button" data-preset-name="射灯" data-preset-w="7" data-preset-eff="95" data-preset-qty="2" class="mixed-preset-btn px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-700 transition">射灯 7W×2</button>
+              <button type="button" data-preset-name="灯带" data-preset-w="18" data-preset-eff="90" data-preset-qty="1" class="mixed-preset-btn px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-700 transition">灯带 18W</button>
+              <button type="button" data-preset-name="台灯" data-preset-w="12" data-preset-eff="95" data-preset-qty="1" class="mixed-preset-btn px-2 py-0.5 text-[11px] font-medium rounded-md border border-slate-200 text-slate-600 hover:bg-violet-50 hover:border-violet-300 hover:text-violet-700 transition">台灯 12W</button>
+            </div>
+          </div>
+
+          <!-- Energy & CCT Options -->
+          <div class="pt-3 border-t border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-600" data-i18n="cct">Color Temperature Preview</span>
+              <span id="cctLabel" class="text-xs font-semibold text-amber-600 tabular-nums">4000K</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" data-cct="2700" class="cct-btn py-1.5 px-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-amber-50 transition" data-i18n="cctWarm">2700K Warm</button>
+              <button type="button" data-cct="4000" class="cct-btn py-1.5 px-2 text-xs font-semibold rounded-lg border border-blue-500 bg-blue-50 text-blue-700 transition" data-i18n="cctNeutral">4000K Neutral</button>
+              <button type="button" data-cct="6500" class="cct-btn py-1.5 px-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-sky-50 transition" data-i18n="cctCool">6500K Day</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <div>
+                <label for="hoursPerDay" class="block text-[11px] text-slate-500 mb-1" data-i18n="hoursPerDay">Daily Use (hrs/day)</label>
+                <input id="hoursPerDay" type="number" min="0.5" max="24" step="0.5" value="6" class="input-box w-full px-2.5 py-1.5 text-xs font-semibold tabular-nums text-right" />
+              </div>
+              <div>
+                <label for="elecRate" class="block text-[11px] text-slate-500 mb-1" data-i18n="elecRate">Rate ($/kWh)</label>
+                <input id="elecRate" type="number" min="0.01" max="5" step="0.01" value="0.18" class="input-box w-full px-2.5 py-1.5 text-xs font-semibold tabular-nums text-right" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Outputs & Visualizer Column -->
+      <section class="lg:col-span-7 space-y-5">
+        <!-- KPI Results Strip -->
+        <div class="card p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700" data-i18n="outputsTitle">Calculated Outputs</h2>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-slate-500" data-i18n="formulaLabel">Formula:</span>
+              <code class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px]">Φ = (E × A) / (UF × MF)</code>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <!-- Total Lumens -->
+            <div class="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3.5">
+              <div class="text-[11px] font-semibold text-emerald-800" data-i18n="totalLumens">Total Flux</div>
+              <div class="mt-1 flex items-baseline gap-1">
+                <span id="outTotalLumens" class="text-2xl font-extrabold text-emerald-950 tabular-nums">16,875</span>
+                <span class="text-xs font-semibold text-emerald-700">lm</span>
+              </div>
+              <div id="outLumenSub" class="mt-1 text-[11px] text-emerald-700/80 tabular-nums">Net: 10,800 lm</div>
+            </div>
+
+            <!-- Fixture Count (with manual override stepper) -->
+            <div class="rounded-xl bg-slate-900 text-white p-3.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold text-slate-300" data-i18n="fixtureCount">Fixtures</span>
+                <button id="resetCountBtn" type="button" class="hidden text-[10px] font-semibold text-amber-300 hover:text-amber-200 underline" data-i18n="auto">Auto</button>
+              </div>
+              <div class="mt-1 flex items-center justify-between gap-1">
+                <button id="decCountBtn" type="button" aria-label="Decrease fixture count" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition">
+                  <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+                </button>
+                <span id="outFixtureCount" class="text-2xl font-extrabold tabular-nums">7</span>
+                <button id="incCountBtn" type="button" aria-label="Increase fixture count" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+              <div id="outExactCount" class="mt-1 text-[11px] text-slate-300 text-center tabular-nums">Exact: 6.75</div>
+            </div>
+
+            <!-- Per-Fixture Lumens -->
+            <div class="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3.5">
+              <div class="text-[11px] font-semibold text-amber-800" data-i18n="perFixture">Per Fixture</div>
+              <div class="mt-1 flex items-baseline gap-1">
+                <span id="outPerFixtureLm" class="text-2xl font-extrabold text-amber-950 tabular-nums">2,500</span>
+                <span class="text-xs font-semibold text-amber-700">lm</span>
+              </div>
+              <div id="outPerFixtureW" class="mt-1 text-[11px] text-amber-700/80 tabular-nums">~20.8 W each</div>
+            </div>
+
+            <!-- Achieved Illuminance -->
+            <div class="rounded-xl bg-blue-50/70 border border-blue-200/80 p-3.5">
+              <div class="text-[11px] font-semibold text-blue-800" data-i18n="achievedLux">Actual Avg. Lux</div>
+              <div class="mt-1 flex items-baseline gap-1">
+                <span id="outActualLux" class="text-2xl font-extrabold text-blue-950 tabular-nums">311</span>
+                <span class="text-xs font-semibold text-blue-700">lx</span>
+              </div>
+              <div id="outLuxDelta" class="mt-1 text-[11px] font-semibold text-emerald-700 tabular-nums">+3.7% vs target</div>
+            </div>
+          </div>
+
+          <!-- Secondary Metrics Bar -->
+          <div class="grid grid-cols-3 gap-3 pt-1">
+            <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-xs text-slate-500" data-i18n="totalPower">Total Power</span>
+              <span id="outTotalPower" class="text-sm font-bold text-slate-800 tabular-nums">146 W</span>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-xs text-slate-500" data-i18n="lpd">Power Density</span>
+              <span id="outLPD" class="text-sm font-bold text-slate-800 tabular-nums">4.05 W/m²</span>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-xs text-slate-500" data-i18n="annualCost">Est. Annual</span>
+              <span id="outAnnualCost" class="text-sm font-bold text-slate-800 tabular-nums">$57/yr</span>
+            </div>
+          </div>
+          <div id="overrideNotice" class="hidden rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800 flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+            <span id="overrideText"></span>
+          </div>
+        </div>
+
+        <!-- Interactive 2D Room Layout Visualizer -->
+        <div class="card p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900" data-i18n="layoutTitle">Ceiling Fixture Layout Preview</h2>
+              <p class="text-xs text-slate-500" id="layoutSub">6.0 m × 6.0 m · Suggested symmetric grid placement</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="gridBadge" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold tabular-nums">3 × 3 (7 active)</span>
+              <span id="spacingBadge" class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold tabular-nums">Spacing: 2.0 m</span>
+            </div>
+          </div>
+
+          <div class="relative rounded-xl border border-slate-200 bg-slate-900 p-4 sm:p-6 overflow-hidden">
+            <svg id="roomSvg" viewBox="0 0 600 320" class="w-full h-auto max-h-[300px] block" role="img" aria-label="Ceiling fixture layout diagram"></svg>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom Row: Standards Reference Table + Multi-Room Plan -->
+    <div class="space-y-5 sm:space-y-6">
+      <!-- Illuminance Standards Reference (all zones) -->
+      <section class="card overflow-hidden">
+        <div class="p-4 sm:px-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900" data-i18n="stdTitle">不同区域目标照度参考</h2>
+            <p class="text-xs text-slate-500" data-i18n="stdSubtitle">点击任意场景行或右侧照度快捷按钮即可填入目标照度与房间名称</p>
+          </div>
+          <div id="stdCategoryFilters" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="py-2.5 px-4 font-semibold whitespace-nowrap" data-i18n="colCategory">类别</th>
+                <th class="py-2.5 px-3 font-semibold whitespace-nowrap" data-i18n="colRoom">区域 / 场景</th>
+                <th class="py-2.5 px-3 font-semibold whitespace-nowrap" data-i18n="colLux">常见目标照度</th>
+                <th class="py-2.5 px-4 font-semibold" data-i18n="colNote">搭配与备注</th>
+              </tr>
+            </thead>
+            <tbody id="standardsBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Saved Multi-Room Lighting Plan -->
+      <section class="card overflow-hidden">
+        <div class="p-4 sm:px-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900" data-i18n="planTitle">Multi-Room Lighting Plan</h2>
+            <p class="text-xs text-slate-500" data-i18n="planSubtitle">Save rooms to compare total fixtures, lumens, wattage, and annual energy</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span data-i18n="exportCsv">Export CSV</span>
+            </button>
+            <button id="clearPlanBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-rose-600 hover:bg-rose-50 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span data-i18n="clear">Clear</span>
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="py-2.5 px-4 font-semibold" data-i18n="planColRoom">Room</th>
+                <th class="py-2.5 px-3 font-semibold text-right" data-i18n="planColArea">Area</th>
+                <th class="py-2.5 px-3 font-semibold text-right" data-i18n="planColLux">Target / Actual</th>
+                <th class="py-2.5 px-3 font-semibold text-right" data-i18n="planColQty">Qty</th>
+                <th class="py-2.5 px-3 font-semibold text-right" data-i18n="planColPower">Power</th>
+                <th class="py-2.5 px-3 font-semibold text-right" data-i18n="planColAction"></th>
+              </tr>
+            </thead>
+            <tbody id="planBody" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="planFoot" class="bg-slate-50/80 border-t border-slate-200 font-bold text-slate-900 hidden"></tfoot>
+          </table>
+        </div>
+        <div id="planEmpty" class="py-10 px-6 text-center text-sm text-slate-400">
+          <i data-lucide="layout-grid" class="w-7 h-7 mx-auto mb-2 opacity-50"></i>
+          <p data-i18n="planEmptyText">No rooms added yet. Enter a room name above and click “Add to Plan”.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden">
+    <div class="toast-anim bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+      <span id="toastText"></span>
+    </div>
+  </div>
+
+  <script>
+    const I18N = {
+      en: {
+        appTitle: 'LumenPlan',
+        appSubtitle: 'Room Illuminance, Fixture Count & Layout Calculator',
+        reset: 'Reset',
+        modeLumens: 'Known Lumens',
+        modeWatts: 'Known Wattage',
+        modeMixed: 'Mixed Fixtures',
+        saveToPlan: 'Add to Plan',
+        inputsTitle: 'Inputs',
+        targetLux: 'Target Illuminance (lx)',
+        roomArea: 'Room Area (m²)',
+        direct: 'Area',
+        lxw: 'L × W',
+        length: 'Length (m)',
+        width: 'Width (m)',
+        uf: 'Utilization Factor',
+        whiteWall: 'White 0.8',
+        midWall: 'Mid 0.65',
+        darkWall: 'Dark 0.5',
+        mf: 'Maintenance Factor',
+        mfClean: 'Clean 0.8',
+        mfNormal: 'Std 0.7',
+        mfDusty: 'Dusty 0.6',
+        fixtureLumens: 'Single Fixture Output (lm)',
+        assumedEfficacy: 'Assumed Efficacy for Power Est. (lm/W)',
+        efficacy: 'Efficacy (lm/W)',
+        fixtureWatts: 'Fixture Wattage (W)',
+        cct: 'Color Temperature Preview',
+        cctWarm: '2700K Warm',
+        cctNeutral: '4000K Neutral',
+        cctCool: '6500K Day',
+        hoursPerDay: 'Daily Use (hrs/day)',
+        elecRate: 'Rate ($/kWh)',
+        outputsTitle: 'Calculated Outputs',
+        formulaLabel: 'Formula:',
+        totalLumens: 'Total Flux',
+        fixtureCount: 'Fixtures',
+        auto: 'Auto',
+        perFixture: 'Per Fixture',
+        achievedLux: 'Actual Avg. Lux',
+        totalPower: 'Total Power',
+        lpd: 'Power Density',
+        annualCost: 'Est. Annual',
+        layoutTitle: 'Ceiling Fixture Layout Preview',
+        stdTitle: 'Illuminance Standards Reference',
+        stdSubtitle: 'Click any row to apply target illuminance (lx)',
+        colCategory: 'Category',
+        colRoom: 'Zone / Scene',
+        colLux: 'Typical Target (lx)',
+        colNote: 'Design Tips & Notes',
+        planTitle: 'Multi-Room Lighting Plan',
+        planSubtitle: 'Save rooms to compare total fixtures, lumens, wattage, and annual energy',
+        exportCsv: 'Export CSV',
+        clear: 'Clear',
+        planColRoom: 'Room',
+        planColArea: 'Area',
+        planColLux: 'Target / Actual',
+        planColQty: 'Qty',
+        planColPower: 'Power',
+        planColAction: '',
+        planEmptyText: 'No rooms added yet. Enter a room name above and click “Add to Plan”.',
+        roomPlaceholder: 'Room name (e.g. Living Room)',
+        totalRow: 'Total',
+        modeBadgeLumens: 'Known Lumens',
+        modeBadgeWatts: 'Known Wattage',
+        modeBadgeMixed: 'Mixed Fixtures',
+        mixedTitle: 'Fixture Mix',
+        mixedSub: 'Add multiple groups with different wattages & efficacies',
+        addGroup: 'Add Group',
+        quickAdd: 'Quick add:',
+        avgPrefix: 'Avg:',
+        gapPrefix: 'Gap:',
+        surplusPrefix: 'Surplus:',
+        mixedShortage: 'Current mix is below target flux by {lm} lm. Add fixtures or raise wattage.',
+        mixedMet: 'Current mix meets target flux (+{lm} lm headroom).',
+        exactPrefix: 'Exact:',
+        netPrefix: 'Net:',
+        vsTarget: 'vs target',
+        eachSuffix: 'W each',
+        addedToast: 'Added to multi-room plan',
+        csvToast: 'CSV exported',
+        resetToast: 'Defaults restored',
+        clearedToast: 'Plan cleared',
+        appliedToast: 'Applied illuminance standard',
+        underLit: 'Below target illuminance. Consider adding a fixture or choosing higher output.',
+        manualOverride: 'Manual fixture count override active (recommended auto count: {n}).'
+      },
+      zh: {
+        appTitle: 'LumenPlan 照度计算器',
+        appSubtitle: '房间照度、灯具数量、布灯预览与能耗规划工具',
+        reset: '重置',
+        modeLumens: '已知灯具流明',
+        modeWatts: '已知瓦数',
+        modeMixed: '混合灯具',
+        saveToPlan: '加入清单',
+        inputsTitle: '输入参数',
+        targetLux: '目标照度 (lx)',
+        roomArea: '房屋面积 (m²)',
+        direct: '直接面积',
+        lxw: '长 × 宽',
+        length: '长度 (m)',
+        width: '宽度 (m)',
+        uf: '利用系数',
+        whiteWall: '白墙 0.8',
+        midWall: '中色 0.65',
+        darkWall: '黑墙 0.5',
+        mf: '维护系数',
+        mfClean: '洁净 0.8',
+        mfNormal: '一般 0.7',
+        mfDusty: '积灰 0.6',
+        fixtureLumens: '单灯流明 / 光通量 (lm)',
+        assumedEfficacy: '功率估算光效 (lm/W)',
+        efficacy: '光效单位 (lm/W)',
+        fixtureWatts: '灯具瓦数 (W)',
+        cct: '色温灯光预览',
+        cctWarm: '2700K 暖光',
+        cctNeutral: '4000K 中性',
+        cctCool: '6500K 白光',
+        hoursPerDay: '每日开灯 (小时)',
+        elecRate: '电价 ($/kWh)',
+        outputsTitle: '输出结果',
+        formulaLabel: '计算公式：',
+        totalLumens: '总光通量',
+        fixtureCount: '灯具数量',
+        auto: '自动',
+        perFixture: '单灯流明',
+        achievedLux: '实际平均照度',
+        totalPower: '总功率',
+        lpd: '照明功率密度',
+        annualCost: '预估年电费',
+        layoutTitle: '天花板布灯示意图',
+        stdTitle: '不同区域目标照度参考',
+        stdSubtitle: '点击任意场景行或照度按钮即可填入目标照度与房间名称',
+        colCategory: '类别',
+        colRoom: '区域 / 场景',
+        colLux: '常见目标照度',
+        colNote: '搭配与备注',
+        planTitle: '全屋配灯清单',
+        planSubtitle: '保存多个房间并汇总灯具总数、总功率与预估年耗电量',
+        exportCsv: '导出 CSV',
+        clear: '清空',
+        planColRoom: '房间',
+        planColArea: '面积',
+        planColLux: '目标 / 实际',
+        planColQty: '数量',
+        planColPower: '总功率',
+        planColAction: '',
+        planEmptyText: '暂无房间记录。在上方输入房间名称后点击“加入清单”。',
+        roomPlaceholder: '房间名称（例如：客厅）',
+        totalRow: '合计',
+        modeBadgeLumens: '已知灯具流明',
+        modeBadgeWatts: '已知瓦数',
+        modeBadgeMixed: '混合灯具',
+        mixedTitle: '空间灯具组合',
+        mixedSub: '支持同一空间添加多组不同瓦数/光效的灯具',
+        addGroup: '添加灯组',
+        quickAdd: '快捷添加：',
+        avgPrefix: '平均：',
+        gapPrefix: '还差：',
+        surplusPrefix: '富余：',
+        mixedShortage: '当前灯具组合距目标光通量还差 {lm} lm，建议增加灯具数量或提高瓦数。',
+        mixedMet: '当前灯具组合已达标（富余 {lm} lm）。',
+        exactPrefix: '精确值：',
+        netPrefix: '有效光通量：',
+        vsTarget: '对比目标',
+        eachSuffix: 'W/盏',
+        addedToast: '已加入全屋配灯清单',
+        csvToast: 'CSV 已导出',
+        resetToast: '已恢复默认值',
+        clearedToast: '清单已清空',
+        appliedToast: '已应用照度标准',
+        underLit: '当前照度低于目标值，建议增加灯具数量或选用更高流明灯具。',
+        manualOverride: '已手动调整灯具数量（自动建议值：{n} 盏）。'
+      }
+    };
+
+    // Comprehensive zone illuminance reference provided by the user
+    const STD_CATEGORIES = [
+      { id: 'all', zh: '全部', en: 'All' },
+      { id: 'home', zh: '家居空间', en: 'Residential' },
+      { id: 'office', zh: '办公与学习', en: 'Office & Study' },
+      { id: 'commercial', zh: '商业空间', en: 'Commercial' },
+      { id: 'circulation', zh: '辅助与通行', en: 'Circulation' }
+    ];
+
+    const STANDARDS = [
+      {
+        id: 'home_living', cat: 'home', catZh: '家居空间', catEn: 'Residential',
+        roomZh: '客厅 / 起居室', roomEn: 'Living Room',
+        rangeZh: '100–300 lx', rangeEn: '100–300 lx',
+        noteZh: '日常活动约 100 lx，阅读书写区可补光至 300 lx',
+        noteEn: '~100 lx for casual use; boost reading/desk zones to 300 lx',
+        lux: 300, presets: [100, 300]
+      },
+      {
+        id: 'home_bedroom', cat: 'home', catZh: '家居空间', catEn: 'Residential',
+        roomZh: '卧室', roomEn: 'Bedroom',
+        rangeZh: '75–150 lx', rangeEn: '75–150 lx',
+        noteZh: '基础照明偏柔和，床头阅读可局部加强',
+        noteEn: 'Soft ambient light; add local task lighting for bedside reading',
+        lux: 150, presets: [75, 150]
+      },
+      {
+        id: 'home_kitchen', cat: 'home', catZh: '家居空间', catEn: 'Residential',
+        roomZh: '厨房', roomEn: 'Kitchen',
+        rangeZh: '100–150 lx（台面可更高）', rangeEn: '100–150 lx (higher on counters)',
+        noteZh: '切菜、洗碗区建议用灯带/射灯做局部补光',
+        noteEn: 'Use under-cabinet strips or spotlights for prep and sink counters',
+        lux: 150, presets: [100, 150]
+      },
+      {
+        id: 'home_bath', cat: 'home', catZh: '家居空间', catEn: 'Residential',
+        roomZh: '卫生间', roomEn: 'Bathroom',
+        rangeZh: '100–150 lx', rangeEn: '100–150 lx',
+        noteZh: '台盆镜前注意正上方或两侧补光，减少面部阴影',
+        noteEn: 'Light vanity mirrors from above or both sides to minimize facial shadows',
+        lux: 150, presets: [100, 150]
+      },
+      {
+        id: 'office_general', cat: 'office', catZh: '办公与学习', catEn: 'Office & Study',
+        roomZh: '常规办公室 / 书写阅读区', roomEn: 'Office / Study Desk',
+        rangeZh: '300–500 lx', rangeEn: '300–500 lx',
+        noteZh: '兼顾屏幕观看与纸质阅读，注意控制眩光',
+        noteEn: 'Balance screen viewing and paper reading; control glare',
+        lux: 300, presets: [300, 500]
+      },
+      {
+        id: 'office_draft', cat: 'office', catZh: '办公与学习', catEn: 'Office & Study',
+        roomZh: '精细制图 / 深度阅读', roomEn: 'Drafting / Intensive Reading',
+        rangeZh: '500–750+ lx', rangeEn: '500–750+ lx',
+        noteZh: '建议结合台灯或任务照明，避免全屋盲目拉高',
+        noteEn: 'Pair ambient lighting with a desk lamp rather than over-lighting the whole room',
+        lux: 500, presets: [500, 750]
+      },
+      {
+        id: 'comm_display', cat: 'commercial', catZh: '商业空间', catEn: 'Commercial',
+        roomZh: '消费 / 陈列区', roomEn: 'Retail / Display Area',
+        rangeZh: '200–500 lx', rangeEn: '200–500 lx',
+        noteZh: '重点商品可做局部提亮，与环境形成层次',
+        noteEn: 'Accent key merchandise to create visual hierarchy over ambient light',
+        lux: 300, presets: [200, 500]
+      },
+      {
+        id: 'comm_corridor', cat: 'commercial', catZh: '商业空间', catEn: 'Commercial',
+        roomZh: '交通通道 / 走廊', roomEn: 'Commercial Corridor',
+        rangeZh: '150–200 lx', rangeEn: '150–200 lx',
+        noteZh: '商场通道一般不宜压过店铺主照明，以免“抢戏”',
+        noteEn: 'Keep mall corridors softer than storefronts so shops remain focal',
+        lux: 150, presets: [150, 200]
+      },
+      {
+        id: 'comm_lounge', cat: 'commercial', catZh: '商业空间', catEn: 'Commercial',
+        roomZh: '服务 / 休息区', roomEn: 'Service / Lounge Area',
+        rangeZh: '100–150 lx', rangeEn: '100–150 lx',
+        noteZh: '偏放松，色温常见 3000–4500K',
+        noteEn: 'Relaxed atmosphere; commonly paired with 3000–4500K',
+        lux: 150, presets: [100, 150]
+      },
+      {
+        id: 'circ_passage', cat: 'circulation', catZh: '辅助与通行', catEn: 'Circulation',
+        roomZh: '走道 / 楼梯间 / 车库通道', roomEn: 'Hallway / Stairwell / Garage Lane',
+        rangeZh: '50–150 lx', rangeEn: '50–150 lx',
+        noteZh: '优先保证地面连续性与防跌倒可视度',
+        noteEn: 'Prioritize uniform floor continuity and trip-prevention visibility',
+        lux: 100, presets: [50, 150]
+      }
+    ];
+
+    const CCT_COLORS = {
+      2700: { core: '#fff7ed', mid: '#fdba74', glow: 'rgba(251, 146, 60, 0.42)', ring: '#fb923c' },
+      4000: { core: '#ffffff', mid: '#fde68a', glow: 'rgba(253, 224, 71, 0.34)', ring: '#f59e0b' },
+      6500: { core: '#ffffff', mid: '#bae6fd', glow: 'rgba(125, 211, 252, 0.38)', ring: '#38bdf8' }
+    };
+
+    const DEFAULTS = {
+      lang: 'zh',
+      mode: 'lumens', // 'lumens' | 'watts'
+      areaMode: 'dims', // 'direct' | 'dims'
+      targetLux: 300,
+      area: 36,
+      length: 6,
+      width: 6,
+      uf: 0.8,
+      mf: 0.8,
+      fixtureLumens: 2500,
+      assumedEfficacy: 120,
+      efficacy: 120,
+      fixtureWatts: 40,
+      cct: 4000,
+      hoursPerDay: 6,
+      elecRate: 0.18,
+      manualCount: null,
+      activeStdId: 'home_living',
+      stdCategory: 'all',
+      mixedFixtures: [
+        { id: 'm1', name: '主灯', watts: 40, efficacy: 120, qty: 1 },
+        { id: 'm2', name: '筒灯', watts: 10, efficacy: 100, qty: 6 },
+        { id: 'm3', name: '灯带', watts: 18, efficacy: 90, qty: 1 }
+      ],
+      plan: []
+    };
+
+    let state = { ...DEFAULTS };
+    let toastTimer = null;
+
+    function loadSaved() {
+      try {
+        const raw = localStorage.getItem('lumenplan_state_v3');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state = { ...DEFAULTS, ...parsed, mixedFixtures: Array.isArray(parsed.mixedFixtures) ? parsed.mixedFixtures : DEFAULTS.mixedFixtures.map(x => ({ ...x })), plan: Array.isArray(parsed.plan) ? parsed.plan : [] };
+          }
+        }
+      } catch (e) {
+        // Ignore storage errors in restricted contexts
+      }
+    }
+
+    function persist() {
+      try {
+        localStorage.setItem('lumenplan_state_v3', JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function clampNum(v, min, max, fallback) {
+      const n = parseFloat(v);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(max, Math.max(min, n));
+    }
+
+    function getMetrics() {
+      const E = clampNum(state.targetLux, 1, 10000, 300);
+      const L = clampNum(state.length, 0.5, 500, 6);
+      const W = clampNum(state.width, 0.5, 500, 6);
+      const A = state.areaMode === 'dims' ? L * W : clampNum(state.area, 0.5, 100000, 36);
+      const UF = clampNum(state.uf, 0.05, 1.5, 0.8);
+      const MF = clampNum(state.mf, 0.05, 1.0, 0.8);
+
+      const netLumens = E * A;
+      const totalLumens = netLumens / (UF * MF);
+
+      let perFixtureLm = 0, perFixtureW = 0, exactCount = 0, autoCount = 1, count = 0, totalPower = 0, providedLumens = 0;
+      const expandedMixed = [];
+      if (state.mode === 'lumens') {
+        perFixtureLm = clampNum(state.fixtureLumens, 10, 500000, 2500);
+        const eff = clampNum(state.assumedEfficacy, 1, 400, 120);
+        perFixtureW = perFixtureLm / eff;
+        exactCount = perFixtureLm > 0 ? totalLumens / perFixtureLm : 0;
+        autoCount = Math.max(1, Math.ceil(exactCount));
+        count = state.manualCount !== null ? Math.max(1, Math.round(state.manualCount)) : autoCount;
+        providedLumens = count * perFixtureLm;
+        totalPower = count * perFixtureW;
+      } else if (state.mode === 'watts') {
+        const eff = clampNum(state.efficacy, 1, 400, 120);
+        perFixtureW = clampNum(state.fixtureWatts, 0.5, 5000, 40);
+        perFixtureLm = eff * perFixtureW;
+        exactCount = perFixtureLm > 0 ? totalLumens / perFixtureLm : 0;
+        autoCount = Math.max(1, Math.ceil(exactCount));
+        count = state.manualCount !== null ? Math.max(1, Math.round(state.manualCount)) : autoCount;
+        providedLumens = count * perFixtureLm;
+        totalPower = count * perFixtureW;
+      } else {
+        const palette = ['#f59e0b', '#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#fb923c'];
+        (state.mixedFixtures || []).forEach((g, idx) => {
+          const w = clampNum(g.watts, 0.5, 5000, 10);
+          const eff = clampNum(g.efficacy, 1, 400, 100);
+          const qty = Math.max(0, Math.round(clampNum(g.qty, 0, 200, 1)));
+          const lm = w * eff;
+          totalPower += qty * w;
+          providedLumens += qty * lm;
+          count += qty;
+          const color = palette[idx % palette.length];
+          for (let q = 0; q < qty; q++) {
+            expandedMixed.push({ name: g.name || '', watts: w, lm, color });
+          }
+        });
+        perFixtureLm = count > 0 ? providedLumens / count : 0;
+        perFixtureW = count > 0 ? totalPower / count : 0;
+        exactCount = count;
+        autoCount = count;
+      }
+
+      const actualLux = A > 0 ? (providedLumens * UF * MF) / A : 0;
+      const luxDeltaPct = E > 0 ? ((actualLux - E) / E) * 100 : 0;
+      const lpd = A > 0 ? totalPower / A : 0;
+      const lumenGap = totalLumens - providedLumens;
+
+      const hrs = clampNum(state.hoursPerDay, 0, 24, 6);
+      const rate = clampNum(state.elecRate, 0, 10, 0.18);
+      const annualKwh = (totalPower / 1000) * hrs * 365;
+      const annualCost = annualKwh * rate;
+
+      // Display room dimensions for layout preview
+      let drawL = L, drawW = W;
+      if (state.areaMode === 'direct') {
+        drawL = Math.sqrt(A * 1.25);
+        drawW = A / drawL;
+      }
+
+      return {
+        E, A, L: drawL, W: drawW, UF, MF,
+        netLumens, totalLumens, providedLumens, lumenGap, perFixtureLm, perFixtureW,
+        exactCount, autoCount, count, actualLux, luxDeltaPct,
+        totalPower, lpd, annualKwh, annualCost, expandedMixed
+      };
+    }
+
+    function computeGrid(count, roomL, roomW) {
+      const aspect = roomL / Math.max(0.1, roomW);
+      let bestCols = 1, bestRows = count, bestScore = Infinity;
+      for (let r = 1; r <= count; r++) {
+        const c = Math.ceil(count / r);
+        const gridAspect = c / r;
+        const waste = c * r - count;
+        const ratioDiff = Math.abs(Math.log(gridAspect / Math.max(0.2, aspect)));
+        const score = ratioDiff * 2.2 + waste * 0.45;
+        if (score < bestScore) {
+          bestScore = score;
+          bestCols = c;
+          bestRows = r;
+        }
+      }
+      return { cols: bestCols, rows: bestRows };
+    }
+
+    function renderRoomSvg(m) {
+      const svg = document.getElementById('roomSvg');
+      const padX = 56, padY = 44;
+      const maxW = 600 - padX * 2;
+      const maxH = 320 - padY * 2;
+
+      const scale = Math.min(maxW / m.L, maxH / m.W);
+      const rw = Math.max(120, m.L * scale);
+      const rh = Math.max(90, m.W * scale);
+      const rx = (600 - rw) / 2;
+      const ry = (320 - rh) / 2;
+
+      const safeCount = Math.max(1, m.count);
+      const { cols, rows } = computeGrid(safeCount, m.L, m.W);
+      const cct = CCT_COLORS[state.cct] || CCT_COLORS[4000];
+      const glowOpacity = Math.min(0.9, Math.max(0.25, m.actualLux / 450));
+
+      // Generate symmetric fixture coordinates
+      const positions = [];
+      if (m.count > 0) {
+        for (let r = 0; r < rows; r++) {
+          const remaining = m.count - r * cols;
+          if (remaining <= 0) break;
+          const rowCols = Math.min(cols, remaining);
+          const y = ry + ((r + 0.5) / rows) * rh;
+          for (let c = 0; c < rowCols; c++) {
+            const x = rx + ((c + 0.5) / rowCols) * rw;
+            const meta = state.mode === 'mixed' ? m.expandedMixed[positions.length] : null;
+            positions.push({ x, y, meta });
+          }
+        }
+      }
+
+      const glowRadius = Math.max(28, Math.min(rw / Math.max(1, cols), rh / Math.max(1, rows)) * 0.92);
+      const fixtureRadius = Math.max(6, Math.min(11, glowRadius * 0.2));
+
+      const spacingX = (m.L / cols).toFixed(2);
+      const spacingY = (m.W / rows).toFixed(2);
+
+      document.getElementById('layoutSub').textContent =
+        `${m.L.toFixed(1)} m × ${m.W.toFixed(1)} m · ${m.A.toFixed(1)} m²`;
+      document.getElementById('gridBadge').textContent =
+        `${cols} × ${rows} (${m.count} ${state.lang === 'zh' ? '盏' : 'active'})`;
+      document.getElementById('spacingBadge').textContent =
+        state.lang === 'zh'
+          ? `间距: ${spacingX} × ${spacingY} m`
+          : `Spacing: ${spacingX} × ${spacingY} m`;
+
+      let html = `
+        <defs>
+          <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="${cct.mid}" stop-opacity="${(0.8 * glowOpacity).toFixed(2)}" />
+            <stop offset="45%" stop-color="${cct.mid}" stop-opacity="${(0.28 * glowOpacity).toFixed(2)}" />
+            <stop offset="100%" stop-color="${cct.mid}" stop-opacity="0" />
+          </radialGradient>
+          <pattern id="roomGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="1"/>
+          </pattern>
+          <clipPath id="roomClip">
+            <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="6" />
+          </clipPath>
+        </defs>
+
+        <!-- Room floor -->
+        <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+        <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="6" fill="url(#roomGrid)" />
+
+        <!-- Light pools clipped to room -->
+        <g clip-path="url(#roomClip)">
+          ${positions.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${glowRadius.toFixed(1)}" fill="url(#lampGlow)" />`).join('')}
+        </g>
+
+        <!-- Fixtures -->
+        ${positions.map((p, idx) => {
+          const isMix = !!p.meta;
+          const ringColor = isMix ? p.meta.color : cct.ring;
+          const rScaled = isMix ? Math.max(5.5, Math.min(13, fixtureRadius * (0.75 + Math.min(p.meta.watts, 60) / 80))) : fixtureRadius;
+          const lbl = isMix ? `${Math.round(p.meta.watts)}W` : `#${idx + 1}`;
+          return `
+          <g>
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(rScaled + 3).toFixed(1)}" fill="none" stroke="${ringColor}" stroke-width="1.6" stroke-opacity="0.88" />
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${rScaled.toFixed(1)}" fill="${cct.core}" stroke="#0f172a" stroke-width="1.2" />
+            <text x="${p.x.toFixed(1)}" y="${(p.y + rScaled + 13).toFixed(1)}" text-anchor="middle" fill="rgba(226,232,240,0.9)" font-size="9" font-weight="600">${lbl}</text>
+          </g>`;
+        }).join('')}
+
+        <!-- Dimension lines -->
+        <line x1="${rx}" y1="${ry - 16}" x2="${rx + rw}" y2="${ry - 16}" stroke="#94a3b8" stroke-width="1" />
+        <line x1="${rx}" y1="${ry - 21}" x2="${rx}" y2="${ry - 11}" stroke="#94a3b8" stroke-width="1" />
+        <line x1="${rx + rw}" y1="${ry - 21}" x2="${rx + rw}" y2="${ry - 11}" stroke="#94a3b8" stroke-width="1" />
+        <text x="${(rx + rw / 2).toFixed(1)}" y="${ry - 22}" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">${m.L.toFixed(1)} m</text>
+
+        <line x1="${rx - 16}" y1="${ry}" x2="${rx - 16}" y2="${ry + rh}" stroke="#94a3b8" stroke-width="1" />
+        <line x1="${rx - 21}" y1="${ry}" x2="${rx - 11}" y2="${ry}" stroke="#94a3b8" stroke-width="1" />
+        <line x1="${rx - 21}" y1="${ry + rh}" x2="${rx - 11}" y2="${ry + rh}" stroke="#94a3b8" stroke-width="1" />
+        <text x="${rx - 24}" y="${(ry + rh / 2).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600" transform="rotate(-90 ${rx - 24} ${(ry + rh / 2).toFixed(1)})">${m.W.toFixed(1)} m</text>
+
+        <!-- Bottom summary label -->
+        <text x="300" y="${(ry + rh + 24).toFixed(1)}" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="500">
+          ${state.lang === 'zh'
+            ? `实际照度 ${Math.round(m.actualLux)} lx · 色温 ${state.cct}K · 单灯 ${Math.round(m.perFixtureLm).toLocaleString()} lm`
+            : `Actual avg. ${Math.round(m.actualLux)} lx · CCT ${state.cct}K · ${Math.round(m.perFixtureLm).toLocaleString()} lm/fixture`}
+        </text>
+      `;
+      svg.innerHTML = html;
+    }
+
+    function renderStandards() {
+      const filterWrap = document.getElementById('stdCategoryFilters');
+      filterWrap.innerHTML = STD_CATEGORIES.map(cat => {
+        const active = state.stdCategory === cat.id;
+        return `<button type="button" data-cat-id="${cat.id}" class="px-2.5 py-1 text-xs font-semibold rounded-lg border transition ${active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${state.lang === 'zh' ? cat.zh : cat.en}</button>`;
+      }).join('');
+
+      const rows = state.stdCategory === 'all'
+        ? STANDARDS
+        : STANDARDS.filter(r => r.cat === state.stdCategory);
+
+      const catColors = {
+        home: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
+        office: 'bg-blue-50 text-blue-700 border-blue-200/70',
+        commercial: 'bg-amber-50 text-amber-700 border-amber-200/70',
+        circulation: 'bg-slate-100 text-slate-600 border-slate-200'
+      };
+
+      const tbody = document.getElementById('standardsBody');
+      tbody.innerHTML = rows.map(row => {
+        const isActive = state.activeStdId === row.id;
+        const badgeCls = catColors[row.cat] || catColors.circulation;
+        const presetBtns = row.presets.map(lx => {
+          const lxActive = isActive && Number(state.targetLux) === lx;
+          return `<button type="button" data-std-id="${row.id}" data-apply-lux="${lx}" class="px-1.5 py-0.5 rounded text-[11px] font-semibold tabular-nums border transition ${lxActive ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-50'}">${lx}</button>`;
+        }).join('');
+
+        return `
+          <tr data-std-id="${row.id}" data-lux="${row.lux}" class="std-row cursor-pointer ${isActive ? 'active' : ''}">
+            <td class="py-2.5 px-4 whitespace-nowrap">
+              <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border ${badgeCls}">${state.lang === 'zh' ? row.catZh : row.catEn}</span>
+            </td>
+            <td class="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">${state.lang === 'zh' ? row.roomZh : row.roomEn}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-slate-800 tabular-nums">${state.lang === 'zh' ? row.rangeZh : row.rangeEn}</span>
+                <span class="inline-flex items-center gap-1">${presetBtns}</span>
+              </div>
+            </td>
+            <td class="py-2.5 px-4 text-slate-600 text-xs leading-relaxed">${state.lang === 'zh' ? row.noteZh : row.noteEn}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderPlan() {
+      const tbody = document.getElementById('planBody');
+      const tfoot = document.getElementById('planFoot');
+      const empty = document.getElementById('planEmpty');
+      const t = I18N[state.lang];
+
+      if (state.plan.length === 0) {
+        tbody.innerHTML = '';
+        tfoot.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      tfoot.classList.remove('hidden');
+
+      let sumArea = 0, sumQty = 0, sumPower = 0, sumAnnualCost = 0;
+      tbody.innerHTML = state.plan.map(item => {
+        sumArea += item.area;
+        sumQty += item.qty;
+        sumPower += item.totalPower;
+        sumAnnualCost += item.annualCost;
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2.5 px-4">
+              <div class="font-semibold text-slate-800">${escapeHtml(item.name)}</div>
+              <div class="text-[11px] text-slate-400">${item.mode === 'mixed' && item.detail ? escapeHtml(item.detail) : (item.mode === 'lumens' ? Math.round(item.perFixtureLm) + ' lm' : item.perFixtureW.toFixed(0) + ' W · ' + item.perFixtureLm.toFixed(0) + ' lm')}</div>
+            </td>
+            <td class="py-2.5 px-3 text-right tabular-nums text-slate-600">${item.area.toFixed(1)} m²</td>
+            <td class="py-2.5 px-3 text-right tabular-nums">
+              <span class="text-slate-500">${item.targetLux}</span>
+              <span class="text-slate-300 mx-0.5">/</span>
+              <span class="font-semibold ${item.actualLux >= item.targetLux ? 'text-emerald-700' : 'text-amber-600'}">${Math.round(item.actualLux)} lx</span>
+            </td>
+            <td class="py-2.5 px-3 text-right font-bold tabular-nums text-slate-800">${item.qty}</td>
+            <td class="py-2.5 px-3 text-right tabular-nums text-slate-700">${Math.round(item.totalPower)} W</td>
+            <td class="py-2.5 px-3 text-right">
+              <button type="button" data-del-id="${item.id}" class="p-1 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition" aria-label="Remove">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tfoot.innerHTML = `
+        <tr>
+          <td class="py-2.5 px-4">${t.totalRow} (${state.plan.length})</td>
+          <td class="py-2.5 px-3 text-right tabular-nums">${sumArea.toFixed(1)} m²</td>
+          <td class="py-2.5 px-3 text-right tabular-nums text-xs text-slate-500">$${sumAnnualCost.toFixed(0)}/yr</td>
+          <td class="py-2.5 px-3 text-right tabular-nums">${sumQty}</td>
+          <td class="py-2.5 px-3 text-right tabular-nums">${Math.round(sumPower)} W</td>
+          <td class="py-2.5 px-3"></td>
+        </tr>
+      `;
+      lucide.createIcons();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function applyTranslations() {
+      const t = I18N[state.lang];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (t[key] !== undefined) el.textContent = t[key];
+      });
+      document.getElementById('langLabel').textContent = state.lang === 'en' ? '中文' : 'EN';
+      document.getElementById('roomNameInput').placeholder = t.roomPlaceholder;
+      document.getElementById('modeBadge').textContent = state.mode === 'lumens' ? t.modeBadgeLumens : (state.mode === 'watts' ? t.modeBadgeWatts : t.modeBadgeMixed);
+    }
+
+    function syncInputsFromState() {
+      document.getElementById('targetLux').value = state.targetLux;
+      document.getElementById('targetLuxRange').value = Math.min(750, Math.max(50, state.targetLux));
+      document.getElementById('roomArea').value = state.area;
+      document.getElementById('roomLength').value = state.length;
+      document.getElementById('roomWidth').value = state.width;
+      document.getElementById('ufInput').value = state.uf;
+      document.getElementById('mfInput').value = state.mf;
+      document.getElementById('fixtureLumens').value = state.fixtureLumens;
+      document.getElementById('fixtureLumensRange').value = Math.min(10000, Math.max(300, state.fixtureLumens));
+      document.getElementById('assumedEfficacy').value = state.assumedEfficacy;
+      document.getElementById('efficacyInput').value = state.efficacy;
+      document.getElementById('fixtureWatts').value = state.fixtureWatts;
+      document.getElementById('hoursPerDay').value = state.hoursPerDay;
+      document.getElementById('elecRate').value = state.elecRate;
+      document.getElementById('cctLabel').textContent = `${state.cct}K`;
+
+      // Mode tabs
+      const isLumens = state.mode === 'lumens';
+      const isWatts = state.mode === 'watts';
+      const isMixed = state.mode === 'mixed';
+      const tabLumens = document.getElementById('tabLumens');
+      const tabWatts = document.getElementById('tabWatts');
+      const tabMixed = document.getElementById('tabMixed');
+      tabLumens.className = `flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition ${isLumens ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+      tabWatts.className = `flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition ${isWatts ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+      tabMixed.className = `flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition ${isMixed ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+      tabLumens.setAttribute('aria-selected', String(isLumens));
+      tabWatts.setAttribute('aria-selected', String(isWatts));
+      tabMixed.setAttribute('aria-selected', String(isMixed));
+
+      document.getElementById('lumensInputs').classList.toggle('hidden', !isLumens);
+      document.getElementById('wattsInputs').classList.toggle('hidden', !isWatts);
+      document.getElementById('mixedInputs').classList.toggle('hidden', !isMixed);
+
+      // Area mode toggle
+      const isDims = state.areaMode === 'dims';
+      document.getElementById('dimsAreaWrap').classList.toggle('hidden', !isDims);
+      document.getElementById('directAreaWrap').classList.toggle('hidden', isDims);
+      document.getElementById('areaModeDims').className = `px-2 py-0.5 rounded transition ${isDims ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+      document.getElementById('areaModeDirect').className = `px-2 py-0.5 rounded transition ${!isDims ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+
+      // CCT buttons
+      document.querySelectorAll('.cct-btn').forEach(btn => {
+        const active = Number(btn.dataset.cct) === state.cct;
+        btn.className = `cct-btn py-1.5 px-2 text-xs font-semibold rounded-lg border transition ${active ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`;
+      });
+    }
+
+    function renderMixedGroups() {
+      const wrap = document.getElementById('mixedGroupsList');
+      if (!wrap) return;
+      const palette = ['#f59e0b', '#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#fb923c'];
+      const list = state.mixedFixtures || [];
+      if (list.length === 0) {
+        wrap.innerHTML = `<div class="text-center py-4 text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">${state.lang === 'zh' ? '暂无灯具组，点击“添加灯组”或下方快捷按钮开始组合' : 'No fixture groups yet. Click Add Group or a preset below.'}</div>`;
+        return;
+      }
+      wrap.innerHTML = list.map((g, idx) => {
+        const lmEach = Math.round(clampNum(g.watts, 0, 5000, 0) * clampNum(g.efficacy, 0, 400, 0));
+        const lmSub = lmEach * Math.max(0, Math.round(clampNum(g.qty, 0, 200, 0)));
+        const dot = palette[idx % palette.length];
+        return `
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-2" data-mg-id="${g.id}">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${dot}"></span>
+              <input type="text" data-mg-field="name" value="${escapeHtml(g.name || '')}" placeholder="${state.lang === 'zh' ? '灯具名称' : 'Fixture name'}" class="input-box flex-1 min-w-0 px-2 py-1 text-xs font-semibold bg-white" />
+              <span class="text-[11px] font-semibold text-slate-600 tabular-nums shrink-0">${lmSub.toLocaleString()} lm</span>
+              <button type="button" data-mg-del="${g.id}" class="p-1 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition shrink-0" aria-label="Remove group">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[10px] text-slate-500 mb-0.5">${state.lang === 'zh' ? '功率 (W)' : 'Watts (W)'}</label>
+                <input type="number" min="0.5" max="5000" step="1" data-mg-field="watts" value="${g.watts}" class="input-box w-full px-2 py-1 text-xs font-semibold tabular-nums text-right bg-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-500 mb-0.5">${state.lang === 'zh' ? '光效 (lm/W)' : 'Eff. (lm/W)'}</label>
+                <input type="number" min="10" max="300" step="5" data-mg-field="efficacy" value="${g.efficacy}" class="input-box w-full px-2 py-1 text-xs font-semibold tabular-nums text-right bg-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-500 mb-0.5">${state.lang === 'zh' ? '数量 (盏)' : 'Qty'}</label>
+                <input type="number" min="0" max="200" step="1" data-mg-field="qty" value="${g.qty}" class="input-box w-full px-2 py-1 text-xs font-semibold tabular-nums text-right bg-white" />
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function render() {
+      applyTranslations();
+      syncInputsFromState();
+
+      const m = getMetrics();
+      const t = I18N[state.lang];
+
+      document.getElementById('computedAreaTag').textContent = `${m.A.toFixed(1)} m²`;
+      document.getElementById('outTotalLumens').textContent = Math.round(m.totalLumens).toLocaleString();
+      document.getElementById('outLumenSub').textContent = `${t.netPrefix} ${Math.round(m.netLumens).toLocaleString()} lm`;
+      document.getElementById('outFixtureCount').textContent = m.count;
+      const decBtn = document.getElementById('decCountBtn');
+      const incBtn = document.getElementById('incCountBtn');
+      const isMixedMode = state.mode === 'mixed';
+      decBtn.classList.toggle('invisible', isMixedMode);
+      incBtn.classList.toggle('invisible', isMixedMode);
+
+      if (isMixedMode) {
+        const gapLm = Math.round(Math.abs(m.lumenGap)).toLocaleString();
+        document.getElementById('outExactCount').textContent = m.lumenGap > 0
+          ? `${t.gapPrefix} ${gapLm} lm`
+          : `${t.surplusPrefix} ${gapLm} lm`;
+        document.getElementById('outPerFixtureLm').textContent = Math.round(m.perFixtureLm).toLocaleString();
+        document.getElementById('outPerFixtureW').textContent = `${t.avgPrefix} ${m.perFixtureW.toFixed(1)} ${t.eachSuffix}`;
+      } else {
+        document.getElementById('outExactCount').textContent = `${t.exactPrefix} ${m.exactCount.toFixed(2)}`;
+        document.getElementById('outPerFixtureLm').textContent = Math.round(m.perFixtureLm).toLocaleString();
+        document.getElementById('outPerFixtureW').textContent = `${m.perFixtureW.toFixed(1)} ${t.eachSuffix}`;
+      }
+      document.getElementById('outActualLux').textContent = Math.round(m.actualLux).toLocaleString();
+
+      const sign = m.luxDeltaPct >= 0 ? '+' : '';
+      const deltaEl = document.getElementById('outLuxDelta');
+      deltaEl.textContent = `${sign}${m.luxDeltaPct.toFixed(1)}% ${t.vsTarget}`;
+      deltaEl.className = `mt-1 text-[11px] font-semibold tabular-nums ${m.luxDeltaPct >= -2 ? 'text-emerald-700' : 'text-amber-600'}`;
+
+      document.getElementById('outTotalPower').textContent = `${Math.round(m.totalPower)} W`;
+      document.getElementById('outLPD').textContent = `${m.lpd.toFixed(2)} W/m²`;
+      document.getElementById('outAnnualCost').textContent = `$${m.annualCost.toFixed(0)}/yr`;
+
+      const resetCountBtn = document.getElementById('resetCountBtn');
+      const notice = document.getElementById('overrideNotice');
+      const noticeText = document.getElementById('overrideText');
+      if (isMixedMode) {
+        resetCountBtn.classList.add('hidden');
+        notice.classList.remove('hidden');
+        const gapLm = Math.round(Math.abs(m.lumenGap)).toLocaleString();
+        noticeText.textContent = m.lumenGap > 0
+          ? t.mixedShortage.replace('{lm}', gapLm)
+          : t.mixedMet.replace('{lm}', gapLm);
+      } else if (state.manualCount !== null && state.manualCount !== m.autoCount) {
+        resetCountBtn.classList.remove('hidden');
+        notice.classList.remove('hidden');
+        noticeText.textContent = m.actualLux < m.E
+          ? `${t.manualOverride.replace('{n}', m.autoCount)} ${t.underLit}`
+          : t.manualOverride.replace('{n}', m.autoCount);
+      } else {
+        resetCountBtn.classList.add('hidden');
+        notice.classList.add('hidden');
+      }
+
+      if (isMixedMode) renderMixedGroups();
+      renderRoomSvg(m);
+      renderStandards();
+      renderPlan();
+      persist();
+    }
+
+    // Event bindings
+    function renderWithoutMixedRerender() {
+      const m = getMetrics();
+      const t = I18N[state.lang];
+      document.getElementById('outFixtureCount').textContent = m.count;
+      const gapLm = Math.round(Math.abs(m.lumenGap)).toLocaleString();
+      document.getElementById('outExactCount').textContent = m.lumenGap > 0 ? `${t.gapPrefix} ${gapLm} lm` : `${t.surplusPrefix} ${gapLm} lm`;
+      document.getElementById('outPerFixtureLm').textContent = Math.round(m.perFixtureLm).toLocaleString();
+      document.getElementById('outPerFixtureW').textContent = `${t.avgPrefix} ${m.perFixtureW.toFixed(1)} ${t.eachSuffix}`;
+      document.getElementById('outActualLux').textContent = Math.round(m.actualLux).toLocaleString();
+      const sign = m.luxDeltaPct >= 0 ? '+' : '';
+      const deltaEl = document.getElementById('outLuxDelta');
+      deltaEl.textContent = `${sign}${m.luxDeltaPct.toFixed(1)}% ${t.vsTarget}`;
+      deltaEl.className = `mt-1 text-[11px] font-semibold tabular-nums ${m.luxDeltaPct >= -2 ? 'text-emerald-700' : 'text-amber-600'}`;
+      document.getElementById('outTotalPower').textContent = `${Math.round(m.totalPower)} W`;
+      document.getElementById('outLPD').textContent = `${m.lpd.toFixed(2)} W/m²`;
+      document.getElementById('outAnnualCost').textContent = `$${m.annualCost.toFixed(0)}/yr`;
+      document.getElementById('overrideText').textContent = m.lumenGap > 0 ? t.mixedShortage.replace('{lm}', gapLm) : t.mixedMet.replace('{lm}', gapLm);
+      // Update each group's subtotal chip in place
+      (state.mixedFixtures || []).forEach(g => {
+        const card = document.querySelector(`[data-mg-id="${g.id}"]`);
+        if (!card) return;
+        const lmSub = Math.round(clampNum(g.watts, 0, 5000, 0) * clampNum(g.efficacy, 0, 400, 0)) * Math.max(0, Math.round(clampNum(g.qty, 0, 200, 0)));
+        const chip = card.querySelector('.tabular-nums.shrink-0');
+        if (chip) chip.textContent = `${lmSub.toLocaleString()} lm`;
+      });
+      renderRoomSvg(m);
+      persist();
+    }
+
+    function bindEvents() {
+      document.getElementById('langToggle').addEventListener('click', () => {
+        state.lang = state.lang === 'en' ? 'zh' : 'en';
+        render();
+      });
+
+      document.getElementById('resetBtn').addEventListener('click', () => {
+        const savedPlan = state.plan;
+        const lang = state.lang;
+        state = { ...DEFAULTS, lang, plan: savedPlan };
+        render();
+        showToast(I18N[state.lang].resetToast);
+      });
+
+      document.getElementById('tabLumens').addEventListener('click', () => {
+        state.mode = 'lumens';
+        state.manualCount = null;
+        render();
+      });
+      document.getElementById('tabWatts').addEventListener('click', () => {
+        state.mode = 'watts';
+        state.manualCount = null;
+        render();
+      });
+      document.getElementById('tabMixed').addEventListener('click', () => {
+        state.mode = 'mixed';
+        state.manualCount = null;
+        render();
+      });
+
+      document.getElementById('addMixedGroupBtn').addEventListener('click', () => {
+        state.mixedFixtures.push({
+          id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+          name: state.lang === 'zh' ? `灯组 ${state.mixedFixtures.length + 1}` : `Group ${state.mixedFixtures.length + 1}`,
+          watts: 12,
+          efficacy: 100,
+          qty: 2
+        });
+        render();
+      });
+
+      document.querySelectorAll('.mixed-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mixedFixtures.push({
+            id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+            name: btn.dataset.presetName,
+            watts: Number(btn.dataset.presetW),
+            efficacy: Number(btn.dataset.presetEff),
+            qty: Number(btn.dataset.presetQty)
+          });
+          render();
+        });
+      });
+
+      document.getElementById('mixedGroupsList').addEventListener('input', e => {
+        const card = e.target.closest('[data-mg-id]');
+        if (!card) return;
+        const field = e.target.getAttribute('data-mg-field');
+        if (!field) return;
+        const item = state.mixedFixtures.find(g => g.id === card.dataset.mgId);
+        if (!item) return;
+        if (field === 'name') {
+          item.name = e.target.value;
+          persist();
+        } else {
+          const val = parseFloat(e.target.value);
+          if (Number.isFinite(val)) {
+            item[field] = val;
+            renderWithoutMixedRerender();
+          }
+        }
+      });
+
+      document.getElementById('mixedGroupsList').addEventListener('click', e => {
+        const delBtn = e.target.closest('button[data-mg-del]');
+        if (!delBtn) return;
+        const id = delBtn.getAttribute('data-mg-del');
+        state.mixedFixtures = state.mixedFixtures.filter(g => g.id !== id);
+        render();
+      });
+
+      document.getElementById('areaModeDirect').addEventListener('click', () => {
+        state.area = +(state.length * state.width).toFixed(1);
+        state.areaMode = 'direct';
+        render();
+      });
+      document.getElementById('areaModeDims').addEventListener('click', () => {
+        state.areaMode = 'dims';
+        render();
+      });
+
+      const numBindings = [
+        ['targetLux', 'targetLux', true],
+        ['targetLuxRange', 'targetLux', true],
+        ['roomArea', 'area', true],
+        ['roomLength', 'length', true],
+        ['roomWidth', 'width', true],
+        ['ufInput', 'uf', true],
+        ['mfInput', 'mf', true],
+        ['fixtureLumens', 'fixtureLumens', true],
+        ['fixtureLumensRange', 'fixtureLumens', true],
+        ['assumedEfficacy', 'assumedEfficacy', false],
+        ['efficacyInput', 'efficacy', true],
+        ['fixtureWatts', 'fixtureWatts', true],
+        ['hoursPerDay', 'hoursPerDay', false],
+        ['elecRate', 'elecRate', false]
+      ];
+      numBindings.forEach(([id, key, clearsManual]) => {
+        document.getElementById(id).addEventListener('input', e => {
+          const val = parseFloat(e.target.value);
+          if (Number.isFinite(val)) {
+            state[key] = val;
+            if (key === 'targetLux') state.activeStdId = null;
+            if (clearsManual) state.manualCount = null;
+            render();
+          }
+        });
+      });
+
+      document.querySelectorAll('.lux-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.targetLux = Number(btn.dataset.lux);
+          state.activeStdId = null;
+          state.manualCount = null;
+          render();
+        });
+      });
+      document.querySelectorAll('.uf-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.uf = Number(btn.dataset.uf);
+          state.manualCount = null;
+          render();
+        });
+      });
+      document.querySelectorAll('.mf-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mf = Number(btn.dataset.mf);
+          state.manualCount = null;
+          render();
+        });
+      });
+      document.querySelectorAll('.lm-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.fixtureLumens = Number(btn.dataset.lm);
+          state.manualCount = null;
+          render();
+        });
+      });
+      document.querySelectorAll('.eff-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.efficacy = Number(btn.dataset.eff);
+          state.manualCount = null;
+          render();
+        });
+      });
+      document.querySelectorAll('.w-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.fixtureWatts = Number(btn.dataset.w);
+          state.manualCount = null;
+          render();
+        });
+      });
+      document.querySelectorAll('.cct-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.cct = Number(btn.dataset.cct);
+          render();
+        });
+      });
+
+      document.getElementById('decCountBtn').addEventListener('click', () => {
+        const m = getMetrics();
+        state.manualCount = Math.max(1, m.count - 1);
+        render();
+      });
+      document.getElementById('incCountBtn').addEventListener('click', () => {
+        const m = getMetrics();
+        state.manualCount = Math.min(200, m.count + 1);
+        render();
+      });
+      document.getElementById('resetCountBtn').addEventListener('click', () => {
+        state.manualCount = null;
+        render();
+      });
+
+      document.getElementById('stdCategoryFilters').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-cat-id]');
+        if (!btn) return;
+        state.stdCategory = btn.dataset.catId;
+        renderStandards();
+      });
+
+      document.getElementById('standardsBody').addEventListener('click', e => {
+        const luxBtn = e.target.closest('button[data-apply-lux]');
+        const tr = e.target.closest('tr[data-std-id]');
+        if (!tr) return;
+        state.activeStdId = tr.dataset.stdId;
+        state.targetLux = luxBtn ? Number(luxBtn.dataset.applyLux) : Number(tr.dataset.lux);
+        state.manualCount = null;
+        const std = STANDARDS.find(s => s.id === state.activeStdId);
+        if (std) {
+          document.getElementById('roomNameInput').value = state.lang === 'zh' ? std.roomZh : std.roomEn;
+        }
+        render();
+        showToast(`${I18N[state.lang].appliedToast}：${state.targetLux} lx`);
+      });
+
+      document.getElementById('savePlanBtn').addEventListener('click', () => {
+        const m = getMetrics();
+        const input = document.getElementById('roomNameInput');
+        const defaultName = state.lang === 'zh' ? `房间 ${state.plan.length + 1}` : `Room ${state.plan.length + 1}`;
+        const name = input.value.trim() || defaultName;
+        const detail = state.mode === 'mixed'
+          ? (state.mixedFixtures || []).filter(g => g.qty > 0).map(g => `${g.name || ''}${Math.round(g.watts)}W×${Math.round(g.qty)}`).join(' + ')
+          : '';
+        state.plan.push({
+          id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          name,
+          mode: state.mode,
+          detail,
+          area: m.A,
+          targetLux: m.E,
+          actualLux: m.actualLux,
+          qty: m.count,
+          perFixtureLm: m.perFixtureLm,
+          perFixtureW: m.perFixtureW,
+          totalPower: m.totalPower,
+          annualCost: m.annualCost
+        });
+        input.value = '';
+        render();
+        showToast(I18N[state.lang].addedToast);
+      });
+
+      document.getElementById('planBody').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-del-id]');
+        if (!btn) return;
+        const id = btn.dataset.delId;
+        state.plan = state.plan.filter(item => item.id !== id);
+        render();
+      });
+
+      document.getElementById('clearPlanBtn').addEventListener('click', () => {
+        if (state.plan.length === 0) return;
+        state.plan = [];
+        render();
+        showToast(I18N[state.lang].clearedToast);
+      });
+
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        if (state.plan.length === 0) return;
+        const headers = ['Room', 'Mode', 'Area (m2)', 'Target Lux', 'Actual Lux', 'Fixtures', 'Lumens/Fixture', 'Watts/Fixture', 'Total Power (W)', 'Est Annual Cost ($)'];
+        const rows = state.plan.map(p => [
+          `"${String(p.name).replace(/"/g, '""')}"`,
+          p.mode,
+          p.area.toFixed(1),
+          p.targetLux,
+          Math.round(p.actualLux),
+          p.qty,
+          Math.round(p.perFixtureLm),
+          p.perFixtureW.toFixed(1),
+          Math.round(p.totalPower),
+          p.annualCost.toFixed(2)
+        ].join(','));
+        const csv = [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'lighting_plan.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(I18N[state.lang].csvToast);
+      });
+    }
+
+    // Boot
+    loadSaved();
+    bindEvents();
+    render();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
