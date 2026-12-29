@@ -71,7 +71,7 @@ jobs:
           mkdir -p dist
           find release-assets -type f -exec cp {} dist/ \;
           cd dist && sha256sum lumenplan-* > SHA256SUMS.txt
-          ls -lh dist/
+          ls -lh
 
       - name: Publish GitHub Release
         env:
